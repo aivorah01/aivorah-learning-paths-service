@@ -65,6 +65,16 @@ describe('figuresOnPage', () => {
     expect(out[0].caption).toBe('The total displacement of a car going east and then west is the sum of the two parts.');
   });
 
+  test('the bold "Figure N.M" and the rest of its line may be separate pieces of text', () => {
+    const out = one([
+      img(100, 80, 400, 200),
+      txt(310, 80, 52, '<b>Figure 1.1</b>'),
+      txt(310, 136, 360, 'Galaxies are as immense as atoms are small; the same laws'),
+      txt(323, 80, 420, 'of nature apply to both. (credit: NASA)'),
+    ].join('\n'));
+    expect(out[0].caption).toBe('Galaxies are as immense as atoms are small; the same laws of nature apply to both.');
+  });
+
   test('a figure of several panels is cropped around all of them', () => {
     const out = one([img(100, 80, 190, 150), img(100, 300, 190, 150), txt(260, 80, 420, 'Figure 3.1 (a) Before. (b) After.')].join('\n'));
     expect(out[0].box).toEqual({ x: 76, y: 96, w: 418, h: 158 });

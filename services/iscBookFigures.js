@@ -91,9 +91,12 @@ function figuresOnPage(page) {
   for (const c of captions) {
     const [, ch, n, rest] = CAPTION.exec(c.text);
     // The caption's own lines: the ones right below it that start in its column.
-    const lines = [rest];
+    // The rest of the caption's first line may be separate text to the right of the bold "Figure N.M".
+    const sameLine = texts.filter((t) => t !== c && Math.abs(t.top - c.top) <= 3 && t.left > c.left && !CAPTION.test(t.text))
+      .sort((a, b) => a.left - b.left);
+    const lines = [[rest, ...sameLine.map((t) => t.text)].filter(Boolean).join(' ')];
     let last = c;
-    let right = c.left + c.width;
+    let right = Math.max(c.left + c.width, ...sameLine.map((t) => t.left + t.width));
     for (const t of texts) {
       if (lines.length >= 4 || /[.!?]$/.test(lines.join(' ').trim())) break;
       if (t.top <= last.top || t.top > last.top + Math.max(last.height, 8) * 1.8) continue;

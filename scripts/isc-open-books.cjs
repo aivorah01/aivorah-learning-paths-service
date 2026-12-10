@@ -107,8 +107,8 @@ function cutFigures(src, range, chapter, outDir) {
         '-x', String(Math.floor(f.box.x * k)), '-y', String(Math.floor(f.box.y * k)), '-W', String(Math.ceil(f.box.w * k)), '-H', String(Math.ceil(f.box.h * k)),
         '-jpeg', '-jpegopt', 'quality=72', '-singlefile', src, base]);
       const jpg = `${base}.jpg`;
-      // A crop of almost nothing (a blank area) is a few kilobytes: leave it out.
-      if (!fs.existsSync(jpg) || fs.statSync(jpg).size < 3000) continue;
+      // A crop of almost nothing (a blank area) is a few kilobytes: leave it out. So is a figure with no caption to show.
+      if (!f.caption || !fs.existsSync(jpg) || fs.statSync(jpg).size < 3000) continue;
       out.push({ ...f, jpg, bytes: fs.statSync(jpg).size, page: f.page - range.from + 1 });
     }
     return out;
@@ -179,7 +179,10 @@ async function main() {
       const bytes = figs.reduce((t, f) => t + f.bytes, 0);
       figureCount += figs.length;
       figureBytes += bytes;
-      console.log(`     ch. ${n}: ${figs.length} figures, ${mb(bytes)}${figs.length ? ` — e.g. ${figs[0].figure} "${figs[0].caption}"` : ''}`);
+      console.log(`     ch. ${n}: ${figs.length} figures, ${mb(bytes)}`);
+      for (const f of [figs[0], figs[Math.floor(figs.length / 2)]].filter(Boolean)) {
+        console.log(`       ${f.figure} p.${f.page} ${Math.round(f.box.w)}x${Math.round(f.box.h)}pt ${Math.round(f.bytes / 1024)} KB "${f.caption}"`);
+      }
       if (!figs.length) continue;
       const manifest = {
         book: key,
