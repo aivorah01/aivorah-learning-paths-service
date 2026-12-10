@@ -53,15 +53,15 @@ async function download(url, file) {
 }
 
 function bookRanges(file) {
-  const pages = Number(run('qpdf', ['--show-npages', file]).trim());
-  const json = JSON.parse(run('qpdf', ['--json=2', '--json-key=outlines', file]));
+  const pages = Number(run('qpdf', ['--warning-exit-0', '--show-npages', file]).trim());
+  const json = JSON.parse(run('qpdf', ['--warning-exit-0', '--json=2', '--json-key=outlines', file]));
   return chapterRanges(json.outlines, pages);
 }
 
 function buildChapter(src, ranges, nums, out) {
   const spec = nums.map((n) => `${ranges.get(n).from}-${ranges.get(n).to}`).join(',');
   const joined = `${out}.joined.pdf`;
-  run('qpdf', ['--empty', '--pages', src, spec, '--', joined]);
+  run('qpdf', ['--warning-exit-0', '--empty', '--pages', src, spec, '--', joined]);
   try {
     run('gs', ['-sDEVICE=pdfwrite', '-dCompatibilityLevel=1.5', '-dPDFSETTINGS=/ebook', '-dNOPAUSE', '-dQUIET', '-dBATCH', `-sOutputFile=${out}`, joined]);
   } catch (e) {
@@ -110,7 +110,11 @@ async function main() {
 
     const bad = Object.entries(book.chapters).filter(([n, title]) => !ranges.has(Number(n)) || !titleMatches(ranges.get(Number(n)).title, title));
     for (const [n, title] of bad) problems.push(`${book.title} ch. ${n}: expected "${title}", bookmark says "${ranges.get(Number(n))?.title ?? 'none'}"`);
-    if (bad.length) continue;
+    if (bad.length) {
+      console.log(`   ${bad.length} chapter title(s) do not match — not building this book. Its chapter bookmarks:`);
+      for (const [n, r] of ranges) console.log(`     ${n}. ${r.title} (pages ${r.from}-${r.to})`);
+      continue;
+    }
 
     for (const c of wanted.filter((w) => w.bookKey === key)) {
       const out = path.join(CACHE, c.path.replace(/\//g, '__'));
