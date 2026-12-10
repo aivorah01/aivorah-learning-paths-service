@@ -103,13 +103,8 @@ async function openBookFor(grade, subject, chapter) {
 
 const norm = (s) => String(s || '').toLowerCase().replace(/[’']/g, "'").replace(/[^a-z0-9']+/g, ' ').trim();
 
-/**
- * Chapter page ranges from a PDF's bookmarks (qpdf --json=2 outlines). Chapters may be top-level or nested inside
- * units; section bookmarks ("1.1 …") are not chapters. A chapter runs to the page before the next bookmark at its own
- * level or above (the next chapter, unit or appendix), else to the last page.
- * @returns {Map<number, { title: string, from: number, to: number }>}
- */
-function chapterRanges(outlines, pageCount) {
+/** Bookmarks in document order, with their depth: [{ title, page, depth }]. */
+function flattenOutlines(outlines) {
   const flat = [];
   const walk = (items, depth) => {
     for (const o of Array.isArray(items) ? items : []) {
@@ -119,14 +114,56 @@ function chapterRanges(outlines, pageCount) {
     }
   };
   walk(outlines, 0);
-  const ranges = new Map();
-  flat.forEach((o, i) => {
-    const m = /^(?:chapter\s+)?(\d{1,2})(?![.\d])(?:[\s:|–-]+|$)(.*)$/i.exec(o.title);
-    if (!m || ranges.has(Number(m[1]))) return;
-    const next = flat.slice(i + 1).find((t) => t.depth <= o.depth && t.page > o.page);
-    ranges.set(Number(m[1]), { title: m[2].trim() || o.title, from: o.page, to: next ? next.page - 1 : pageCount });
+  return flat;
+}
+
+// "Chapter 1. Essential Ideas", "1 | Kinematics", "1 Essential Ideas" -> { number: 1, rest: 'Essential Ideas' };
+// a section ("1.2 Atoms") -> { section: true }; no number -> { rest: title }.
+function splitNumber(title) {
+  if (/^(?:chapter\s+)?\d{1,2}\.\d/i.test(title)) return { section: true };
+  const m = /^(?:chapter\s+)?(\d{1,2})(?:[\s.:|–-]+|$)(.*)$/i.exec(title);
+  return m ? { number: Number(m[1]), rest: m[2].trim() } : { rest: title };
+}
+
+/**
+ * Finds each expected chapter's pages in a PDF's bookmarks (qpdf --json=2 outlines), by its title: the shallowest
+ * bookmark whose title (after any "Chapter N" / "N." prefix, which must then be N) starts with the expected title.
+ * Sections ("1.2 …") and bare "Chapter N" entries (answer keys) never match. A chapter runs to the page before the
+ * next bookmark at its own level or above (the next chapter, unit or appendix), else to the last page.
+ * @param {Record<string,string>} expected chapter number -> start of its title
+ * @returns {Map<number, { title: string, from: number, to: number }>} only the chapters found
+ */
+function findChapters(outlines, pageCount, expected) {
+  const flat = flattenOutlines(outlines);
+  const found = new Map();
+  for (const [key, want] of Object.entries(expected || {})) {
+    const n = Number(key);
+    let best = -1;
+    flat.forEach((o, i) => {
+      const t = splitNumber(o.title);
+      if (t.section || (t.number !== undefined && t.number !== n) || !titleMatches(t.rest, want)) return;
+      if (best === -1 || o.depth < flat[best].depth) best = i;
+    });
+    if (best === -1) continue;
+    const o = flat[best];
+    const next = flat.slice(best + 1).find((t) => t.depth <= o.depth && t.page > o.page);
+    found.set(n, { title: splitNumber(o.title).rest, from: o.page, to: next ? next.page - 1 : pageCount });
+  }
+  return found;
+}
+
+/** Problems with found chapters: missing ones, and chapters whose pages are out of order. */
+function chapterProblems(found, expected) {
+  const out = [];
+  const nums = Object.keys(expected || {}).map(Number).sort((a, b) => a - b);
+  for (const n of nums) if (!found.has(n)) out.push(`ch. ${n} "${expected[n]}" not found in the bookmarks`);
+  const have = nums.filter((n) => found.has(n));
+  have.forEach((n, i) => {
+    const r = found.get(n);
+    if (r.to < r.from) out.push(`ch. ${n}: empty page range ${r.from}-${r.to}`);
+    if (i && found.get(have[i - 1]).from >= r.from) out.push(`ch. ${n} starts (page ${r.from}) before ch. ${have[i - 1]} ends`);
   });
-  return ranges;
+  return out;
 }
 
 /** True when a bookmark title is the chapter we expect (the map's title is its start). */
@@ -137,6 +174,6 @@ function titleMatches(bookmarkTitle, expected) {
 }
 
 module.exports = {
-  chapterPath, chapterBook, allChapterBooks, publicUrl, openBookFor, chapterRanges, titleMatches,
+  chapterPath, chapterBook, allChapterBooks, publicUrl, openBookFor, findChapters, chapterProblems, flattenOutlines, titleMatches,
   _data: data, _listed: listed,
 };

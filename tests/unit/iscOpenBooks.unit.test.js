@@ -81,31 +81,43 @@ describe('PDF helpers', () => {
     { title: '3 Two-Dimensional Kinematics', destpageposfrom1: 95 },
     { title: 'Appendix A', destpageposfrom1: 130 },
   ];
+  const physics = { 1: 'Introduction: The Nature of Science and Physics', 2: 'Kinematics', 3: 'Two-Dimensional Kinematics' };
 
-  test('chapterRanges: each chapter runs to the page before the next bookmark; the last to the next non-chapter one', () => {
-    const r = books.chapterRanges(outlines, 140);
+  test('findChapters: each chapter runs to the page before the next bookmark at its level; the last to the end', () => {
+    const r = books.findChapters(outlines, 140, physics);
     expect([...r.keys()]).toEqual([1, 2, 3]);
     expect(r.get(1)).toEqual({ title: 'Introduction: The Nature of Science and Physics', from: 15, to: 46 });
-    expect(r.get(2)).toEqual({ title: 'Kinematics', from: 47, to: 94 });
+    expect(r.get(2)).toEqual({ title: 'Kinematics', from: 47, to: 94 }); // not ch. 3 "Two-Dimensional Kinematics"
     expect(r.get(3)).toEqual({ title: 'Two-Dimensional Kinematics', from: 95, to: 129 });
-    expect(books.chapterRanges([{ title: '5 Last', destpageposfrom1: 10 }], 20).get(5)).toEqual({ title: 'Last', from: 10, to: 20 });
-    expect(books.chapterRanges(null, 10).size).toBe(0);
+    expect(books.findChapters([{ title: '5 Last', destpageposfrom1: 10 }], 20, { 5: 'Last' }).get(5)).toEqual({ title: 'Last', from: 10, to: 20 });
+    expect(books.findChapters(null, 10, physics).size).toBe(0);
+    expect(books.chapterProblems(books.findChapters(outlines, 140, physics), physics)).toEqual([]);
   });
 
-  test('chapterRanges: chapters nested in units, with section bookmarks inside them', () => {
+  test('findChapters: titled chapters nested in units; sections and an answer key\'s bare "Chapter N" never match', () => {
     const nested = [
       { title: 'Unit 1. The Chemistry of Life', destpageposfrom1: 10, kids: [
-        { title: '1 | The Study of Life', destpageposfrom1: 11, kids: [{ title: '1.1 The Science of Biology', destpageposfrom1: 12 }] },
-        { title: '2 | The Chemical Foundation of Life', destpageposfrom1: 40, kids: [{ title: '2.1 Atoms', destpageposfrom1: 41 }] },
+        { title: 'Chapter 1. The Study of Life', destpageposfrom1: 11, kids: [{ title: '1.1 The Science of Biology', destpageposfrom1: 12 }] },
+        { title: 'The Chemical Foundation of Life', destpageposfrom1: 40, kids: [{ title: '2.1 Atoms', destpageposfrom1: 41 }] },
       ] },
-      { title: 'Unit 2. The Cell', destpageposfrom1: 70, kids: [{ title: '3 | Biological Macromolecules', destpageposfrom1: 71 }] },
-      { title: 'Index', destpageposfrom1: 100 },
+      { title: 'Unit 2. The Cell', destpageposfrom1: 70, kids: [{ title: '3. Biological Macromolecules', destpageposfrom1: 71 }] },
+      { title: 'Answer Key', destpageposfrom1: 100, kids: [{ title: 'Chapter 1', destpageposfrom1: 100 }, { title: 'Chapter 3', destpageposfrom1: 101 }] },
     ];
-    const r = books.chapterRanges(nested, 120);
-    expect([...r.keys()]).toEqual([1, 2, 3]);
+    const expected = { 1: 'The Study of Life', 2: 'The Chemical Foundation of Life', 3: 'Biological Macromolecules' };
+    const r = books.findChapters(nested, 120, expected);
     expect(r.get(1)).toEqual({ title: 'The Study of Life', from: 11, to: 39 });
     expect(r.get(2)).toEqual({ title: 'The Chemical Foundation of Life', from: 40, to: 69 });
     expect(r.get(3)).toEqual({ title: 'Biological Macromolecules', from: 71, to: 99 });
+    // A numbered bookmark must carry the chapter's own number.
+    expect(books.findChapters([{ title: '7 The Study of Life', destpageposfrom1: 5 }], 9, { 1: 'The Study of Life' }).size).toBe(0);
+  });
+
+  test('chapterProblems: missing chapters and pages out of order are reported', () => {
+    const found = new Map([[1, { title: 'A', from: 50, to: 60 }], [2, { title: 'B', from: 40, to: 49 }]]);
+    expect(books.chapterProblems(found, { 1: 'A', 2: 'B', 3: 'C' })).toEqual([
+      'ch. 3 "C" not found in the bookmarks',
+      'ch. 2 starts (page 40) before ch. 1 ends',
+    ]);
   });
 
   test('titleMatches: the map gives the start of the bookmark title, punctuation aside', () => {

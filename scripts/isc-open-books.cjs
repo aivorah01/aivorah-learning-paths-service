@@ -24,7 +24,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const { Readable } = require('stream');
 const { pipeline } = require('stream/promises');
-const { allChapterBooks, chapterRanges, titleMatches, _data } = require('../services/iscOpenBooks');
+const { allChapterBooks, findChapters, chapterProblems, flattenOutlines, _data } = require('../services/iscOpenBooks');
 
 const args = process.argv.slice(2);
 const WRITE = args.includes('--write');
@@ -52,10 +52,10 @@ async function download(url, file) {
   fs.renameSync(`${file}.part`, file);
 }
 
-function bookRanges(file) {
+function readBookmarks(file) {
   const pages = Number(run('qpdf', ['--warning-exit-0', '--show-npages', file]).trim());
   const json = JSON.parse(run('qpdf', ['--warning-exit-0', '--json=2', '--json-key=outlines', file]));
-  return chapterRanges(json.outlines, pages);
+  return { pages, outlines: json.outlines };
 }
 
 function buildChapter(src, ranges, nums, out) {
@@ -105,14 +105,16 @@ async function main() {
     const src = path.join(CACHE, `${key}.pdf`);
     console.log(`\n${book.publisher} ${book.title} (${licence}) — downloading…`);
     await download(book.pdfUrl, src);
-    const ranges = bookRanges(src);
-    console.log(`   ${mb(fs.statSync(src).size)}, ${ranges.size} chapters in its bookmarks`);
+    const { pages: pageCount, outlines } = readBookmarks(src);
+    const ranges = findChapters(outlines, pageCount, book.chapters);
+    console.log(`   ${mb(fs.statSync(src).size)}, ${pageCount} pages, ${ranges.size} of ${Object.keys(book.chapters).length} chapters found`);
+    for (const [n, r] of ranges) console.log(`     ${n}. ${r.title} (pages ${r.from}-${r.to})`);
 
-    const bad = Object.entries(book.chapters).filter(([n, title]) => !ranges.has(Number(n)) || !titleMatches(ranges.get(Number(n)).title, title));
-    for (const [n, title] of bad) problems.push(`${book.title} ch. ${n}: expected "${title}", bookmark says "${ranges.get(Number(n))?.title ?? 'none'}"`);
+    const bad = chapterProblems(ranges, book.chapters);
+    for (const b of bad) problems.push(`${book.title} ${b}`);
     if (bad.length) {
-      console.log(`   ${bad.length} chapter title(s) do not match — not building this book. Its chapter bookmarks:`);
-      for (const [n, r] of ranges) console.log(`     ${n}. ${r.title} (pages ${r.from}-${r.to})`);
+      console.log(`   ${bad.length} problem(s) — not building this book. Its top bookmarks:`);
+      for (const o of flattenOutlines(outlines).filter((x) => x.depth <= 1)) console.log(`     ${'  '.repeat(o.depth)}${o.title} (page ${o.page})`);
       continue;
     }
 

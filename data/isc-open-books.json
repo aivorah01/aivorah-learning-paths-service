@@ -1,5 +1,5 @@
 {
-  "about": "Open textbooks for ISC (ICSE Class 11-12) science, shown in the lesson's book view like the NCERT books. Only books under CC BY 4.0 (commercial use allowed with credit): the first editions of OpenStax College Physics, Chemistry and Biology. The 2e editions are CC BY-NC-SA (non-commercial) and must not be used. Each ISC chapter maps to the OpenStax chapters that teach it; scripts/isc-open-books.cjs cuts those chapters out of the book PDF (checking every title against the PDF's bookmarks; titles were checked against OpenStax's own table of contents) and stores one PDF per ISC chapter in the Supabase Storage bucket below.",
+  "about": "Open textbooks for ISC (ICSE Class 11-12) science, shown in the lesson's book view like the NCERT books. Only books under CC BY 4.0 (commercial use allowed with credit): the first editions of OpenStax College Physics, Chemistry and Biology. The 2e editions are CC BY-NC-SA (non-commercial) and must not be used. Each ISC chapter maps to the OpenStax chapters that teach it; scripts/isc-open-books.cjs cuts those chapters out of the book PDF (checking every title against the PDF's bookmarks; titles were checked against the PDFs' own bookmarks) and stores one PDF per ISC chapter in the Supabase Storage bucket below.",
   "bucket": "isc-books",
   "books": {
     "physics": {
@@ -39,7 +39,7 @@
         "25": "Geometric Optics",
         "26": "Vision and Optical Instruments",
         "27": "Wave Optics",
-        "29": "Quantum Physics",
+        "29": "Introduction to Quantum Physics",
         "30": "Atomic Physics",
         "31": "Radioactivity and Nuclear Physics"
       }
